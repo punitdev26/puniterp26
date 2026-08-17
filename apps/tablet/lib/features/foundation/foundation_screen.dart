@@ -33,6 +33,7 @@ class _FoundationScreenState extends State<FoundationScreen> {
   bool syncing = false;
   bool connected = false;
   bool online = false;
+  Set<String> operatorPermissions = const <String>{};
   DateTime? lastSuccessfulSync;
   String appVersion = 'Version loading…';
   String apiMessage =
@@ -76,12 +77,14 @@ class _FoundationScreenState extends State<FoundationScreen> {
     final baseUrl = await ApiSession.baseUrl();
     final email = await ApiSession.email();
     final token = await ApiSession.token();
+    final permissions = await ApiSession.permissions();
     final savedLastSync = await ApiSession.lastSuccessfulSync();
     if (!mounted) return;
     setState(() {
       baseUrlController.text = baseUrl;
       if (email != null) emailController.text = email;
       connected = token != null;
+      operatorPermissions = permissions;
       online = false;
       lastSuccessfulSync = savedLastSync;
       apiMessage = connected
@@ -138,6 +141,7 @@ class _FoundationScreenState extends State<FoundationScreen> {
     setState(() {
       connected = false;
       online = false;
+      operatorPermissions = const <String>{};
       emailController.clear();
       passwordController.clear();
       apiMessage = 'Logged out. Enter your app user ID and password.';
@@ -160,6 +164,7 @@ class _FoundationScreenState extends State<FoundationScreen> {
             '${AppEdition.deviceNamePrefix} ${await ApiSession.deviceId()}',
       );
       final currentAccount = await ApiSession.email();
+      final permissions = await ApiSession.permissions();
       if (previousAccount != null &&
           currentAccount != null &&
           previousAccount != currentAccount) {
@@ -172,6 +177,7 @@ class _FoundationScreenState extends State<FoundationScreen> {
       setState(() {
         connected = true;
         online = true;
+        operatorPermissions = permissions;
         lastSuccessfulSync = syncedAt;
         apiMessage =
             'Connected. Auto-sync is now running continuously in the background.';
@@ -196,14 +202,16 @@ class _FoundationScreenState extends State<FoundationScreen> {
       apiMessage = 'Refreshing live configuration from Laravel panel...';
     });
     try {
+      final permissions = await ApiSession.refreshPermissions(client);
       await _syncWithClient(client);
       final syncedAt = await ApiSession.recordSuccessfulSync();
       if (!mounted) return;
       setState(() {
         connected = true;
         online = true;
+        operatorPermissions = permissions;
         lastSuccessfulSync = syncedAt;
-        apiMessage = 'Auto-sync refreshed live products, labels and customers.';
+        apiMessage = 'Auto-sync refreshed permitted live data.';
         stats = _loadStats();
       });
     } catch (error) {
@@ -219,12 +227,15 @@ class _FoundationScreenState extends State<FoundationScreen> {
 
   Future<void> _syncWithClient(ApiClient client) async {
     final deviceId = await ApiSession.deviceId();
+    final permissions = await ApiSession.permissions();
     await ProductRepository(
       database: database,
       apiClient: client,
     ).sync(deviceId: deviceId);
     await LabelTemplateRepository(database: database, apiClient: client).sync();
-    await CustomerRepository(database, apiClient: client).sync();
+    if (permissions.contains('dispatch.confirm')) {
+      await CustomerRepository(database, apiClient: client).sync();
+    }
     await SyncQueueService(database, apiClient: client).retryPending(passes: 4);
   }
 
@@ -309,7 +320,10 @@ class _FoundationScreenState extends State<FoundationScreen> {
                                 appVersion: appVersion,
                               ),
                               const SizedBox(height: 14),
-                              _ModuleGrid(compact: true),
+                              OperatorModuleGrid(
+                                permissions: operatorPermissions,
+                                compact: true,
+                              ),
                             ],
                           ],
                         )
@@ -346,7 +360,9 @@ class _FoundationScreenState extends State<FoundationScreen> {
                                               appVersion: appVersion,
                                             ),
                                             const SizedBox(height: 20),
-                                            const _ModuleGrid(),
+                                            OperatorModuleGrid(
+                                              permissions: operatorPermissions,
+                                            ),
                                           ],
                                         ),
                                       ),
@@ -438,13 +454,47 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _ModuleGrid extends StatelessWidget {
-  const _ModuleGrid({this.compact = false});
+class OperatorModuleGrid extends StatelessWidget {
+  const OperatorModuleGrid({
+    required this.permissions,
+    this.compact = false,
+    super.key,
+  });
 
+  final Set<String> permissions;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final modules = <Widget>[
+      if (permissions.contains('production.capture'))
+        const _ModuleTile(
+          title: 'Weighing',
+          subtitle: 'Live scale, capture, barcode preview',
+          route: '/weighing',
+          icon: Icons.monitor_weight_outlined,
+          primary: true,
+        ),
+      if (permissions.contains('dispatch.confirm'))
+        const _ModuleTile(
+          title: 'Dispatch',
+          subtitle: 'Scan, validate and deduct stock',
+          route: '/dispatch',
+          icon: Icons.document_scanner_outlined,
+        ),
+    ];
+
+    if (modules.isEmpty) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(18),
+          child: Text(
+            'No Weighing or Dispatch access. Ask the web administrator to update this app user.',
+          ),
+        ),
+      );
+    }
+
     return GridView.count(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -452,21 +502,7 @@ class _ModuleGrid extends StatelessWidget {
       mainAxisSpacing: 14,
       crossAxisSpacing: 14,
       childAspectRatio: compact ? 2.35 : 1.7,
-      children: const [
-        _ModuleTile(
-          title: 'Weighing',
-          subtitle: 'Live scale, capture, barcode preview',
-          route: '/weighing',
-          icon: Icons.monitor_weight_outlined,
-          primary: true,
-        ),
-        _ModuleTile(
-          title: 'Dispatch',
-          subtitle: 'Scan, validate and deduct stock',
-          route: '/dispatch',
-          icon: Icons.document_scanner_outlined,
-        ),
-      ],
+      children: modules,
     );
   }
 }

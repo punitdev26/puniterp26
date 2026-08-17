@@ -1550,6 +1550,22 @@ code {
     color: var(--admin-error);
 }
 
+.weight-range-warning {
+    border: 1px solid #fecaca;
+    border-radius: 12px;
+    background: #fef2f2;
+    color: var(--admin-error);
+    font-weight: 800;
+    padding: 12px 14px;
+}
+
+input.weight-out-of-range {
+    border-color: var(--admin-error);
+    background: #fef2f2;
+    color: #991b1b;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, .12);
+}
+
 .metric-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

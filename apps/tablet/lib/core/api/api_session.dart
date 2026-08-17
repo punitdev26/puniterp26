@@ -12,6 +12,7 @@ class ApiSession {
   static const _emailKey = 'api_email';
   static const _accountScopeKey = 'api_account_scope';
   static const _companyNameKey = 'api_company_name';
+  static const _permissionsKey = 'api_permissions';
   static const _lastSuccessfulSyncPrefix = 'last_successful_sync_';
   static const defaultBaseUrl = 'https://erp.puniterp.com/api/v1';
 
@@ -44,6 +45,47 @@ class ApiSession {
     final prefs = await SharedPreferences.getInstance();
     final value = prefs.getString(_companyNameKey)?.trim();
     return value == null || value.isEmpty ? null : value;
+  }
+
+  static Future<Set<String>> permissions() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_permissionsKey) ?? const <String>[]).toSet();
+  }
+
+  static Future<bool> hasPermission(String permission) async {
+    return (await permissions()).contains(permission);
+  }
+
+  static Future<Set<String>> savePermissionsFromUser(
+    Map<String, dynamic> user,
+  ) async {
+    final permissions = <String>{};
+    final roles = user['roles'];
+    if (roles is List) {
+      for (final role in roles) {
+        if (role is! Map) continue;
+        final rolePermissions = role['permissions'];
+        if (rolePermissions is! List) continue;
+        permissions.addAll(
+          rolePermissions
+              .map((permission) => permission?.toString().trim() ?? '')
+              .where((permission) => permission.isNotEmpty),
+        );
+      }
+    }
+
+    final sorted = permissions.toList()..sort();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_permissionsKey, sorted);
+    return permissions;
+  }
+
+  static Future<Set<String>> refreshPermissions(ApiClient client) async {
+    final response = await client.get('/auth/me');
+    final payload = response.data;
+    if (payload is! Map) return const <String>{};
+    final rawUser = payload['data'] is Map ? payload['data'] : payload;
+    return savePermissionsFromUser(Map<String, dynamic>.from(rawUser as Map));
   }
 
   static Future<DateTime?> lastSuccessfulSync() async {
@@ -131,6 +173,7 @@ class ApiSession {
     await prefs.setString(_tokenKey, accessToken);
     await prefs.setString(_emailKey, accountKey);
     await prefs.setString(_accountScopeKey, accountScope);
+    await savePermissionsFromUser(user);
     await saveCompanyName(companyName);
     await deviceId();
 
@@ -143,6 +186,7 @@ class ApiSession {
     await prefs.remove(_emailKey);
     await prefs.remove(_accountScopeKey);
     await prefs.remove(_companyNameKey);
+    await prefs.remove(_permissionsKey);
   }
 
   static String _normalizeBaseUrl(String value) {

@@ -21,6 +21,7 @@ class AdminOperationalPagesTest extends TestCase
     {
         [$tenant, $admin] = $this->adminUser();
         $productId = (string) Str::uuid();
+        $rangedProductId = (string) Str::uuid();
         $productionId = (string) Str::uuid();
         $cancelProductionId = (string) Str::uuid();
         $dispatchId = (string) Str::uuid();
@@ -44,6 +45,22 @@ class AdminOperationalPagesTest extends TestCase
             'target_weight' => '',
             'stability_tolerance' => '',
             'reset_threshold' => '',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        DB::table('products')->insert([
+            'id' => $rangedProductId,
+            'tenant_id' => $tenant->id,
+            'name' => 'Ranged Product',
+            'product_code' => 'RANGED-PRODUCT',
+            'is_active' => true,
+            'default_tare_weight' => 2,
+            'minimum_weight' => 10,
+            'maximum_weight' => 20,
+            'target_weight' => 15,
+            'stability_tolerance' => 0,
+            'reset_threshold' => 0,
             'created_at' => $now,
             'updated_at' => $now,
         ]);
@@ -120,6 +137,10 @@ class AdminOperationalPagesTest extends TestCase
             ->assertSee('Production')
             ->assertSee('<td>Legacy Product</td>', false)
             ->assertDontSee('<td>'.$productId.'</td>', false)
+            ->assertSee('data-min-weight="10.000"', false)
+            ->assertSee('data-max-weight="20.000"', false)
+            ->assertSee('data-default-tare="2.000"', false)
+            ->assertSee('वजन निर्धारित सीमा में नहीं है।')
             ->assertDontSee('<label>Variant', false)
             ->assertDontSee('>View</a>', false)
             ->assertSee('/production/'.$productionId.'/cancel', false)

@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('content')
-    <form class="card form-grid" method="POST" action="{{ route('admin.production.create') }}">
+    <form class="card form-grid" method="POST" action="{{ route('admin.production.create') }}" data-production-entry-form>
         @csrf
         <div class="card-head full">
             <div>
@@ -11,15 +11,23 @@
             <button class="btn primary">Save Inward Entry</button>
         </div>
         <label>Product
-            <select name="product_id" required>
+            <select name="product_id" required data-production-product>
                 <option value="">Select product</option>
                 @foreach ($products as $product)
-                    <option value="{{ $product->id }}">{{ $product->name }} - {{ $product->product_code }}</option>
+                    <option
+                        value="{{ $product->id }}"
+                        data-min-weight="{{ $product->minimum_weight }}"
+                        data-max-weight="{{ $product->maximum_weight }}"
+                        data-default-tare="{{ $product->default_tare_weight }}"
+                    >{{ $product->name }} - {{ $product->product_code }}</option>
                 @endforeach
             </select>
         </label>
-        <label>Gross weight <input name="gross_weight" inputmode="decimal" required></label>
-        <label>Tare weight <input name="tare_weight" inputmode="decimal" placeholder="Uses product tare if blank"></label>
+        <label>Gross weight <input name="gross_weight" inputmode="decimal" required data-production-gross></label>
+        <label>Tare weight <input name="tare_weight" inputmode="decimal" placeholder="Uses product tare if blank" data-production-tare></label>
+        <div class="weight-range-warning full" data-weight-range-warning role="alert" hidden>
+            Weight is not in range. वजन निर्धारित सीमा में नहीं है।
+        </div>
         <label>Pieces <input name="piece_quantity" inputmode="decimal" placeholder="Optional"></label>
         <label>Unit <input name="unit" value="kg"></label>
         <label>Serial number <input name="serial_number" placeholder="Auto if blank"></label>
@@ -75,4 +83,54 @@
         </div>
         {{ $rows->links() }}
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const form = document.querySelector('[data-production-entry-form]');
+            const product = form?.querySelector('[data-production-product]');
+            const gross = form?.querySelector('[data-production-gross]');
+            const tare = form?.querySelector('[data-production-tare]');
+            const warning = form?.querySelector('[data-weight-range-warning]');
+
+            const numberOrNull = (value) => {
+                const normalized = String(value ?? '').trim();
+                if (normalized === '') return null;
+                const parsed = Number(normalized);
+                return Number.isFinite(parsed) ? parsed : null;
+            };
+
+            const updateWeightRangeWarning = () => {
+                const option = product?.selectedOptions?.[0];
+                const grossWeight = numberOrNull(gross?.value);
+                const enteredTare = numberOrNull(tare?.value);
+                const defaultTare = numberOrNull(option?.dataset.defaultTare) ?? 0;
+                const minimum = numberOrNull(option?.dataset.minWeight);
+                const maximum = numberOrNull(option?.dataset.maxWeight);
+                const hasRange = minimum !== null || maximum !== null;
+                const netWeight = grossWeight === null ? null : Math.max(grossWeight - (enteredTare ?? defaultTare), 0);
+                const outsideRange = hasRange && netWeight !== null && (
+                    (minimum !== null && netWeight < minimum) ||
+                    (maximum !== null && netWeight > maximum)
+                );
+
+                gross?.classList.toggle('weight-out-of-range', outsideRange);
+                tare?.classList.toggle('weight-out-of-range', outsideRange);
+                if (!warning) return;
+
+                warning.hidden = !outsideRange;
+                if (outsideRange) {
+                    const limits = [
+                        minimum === null ? null : `minimum ${minimum} kg`,
+                        maximum === null ? null : `maximum ${maximum} kg`,
+                    ].filter(Boolean).join(', ');
+                    warning.textContent = `Weight is not in range. वजन निर्धारित सीमा में नहीं है। Net weight ${netWeight.toFixed(3)} kg; allowed ${limits}.`;
+                }
+            };
+
+            product?.addEventListener('change', updateWeightRangeWarning);
+            gross?.addEventListener('input', updateWeightRangeWarning);
+            tare?.addEventListener('input', updateWeightRangeWarning);
+            updateWeightRangeWarning();
+        });
+    </script>
 @endsection

@@ -23,6 +23,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if ((token == null || token.isEmpty) && !isHome) {
         return '/';
       }
+      if (state.matchedLocation == '/weighing' &&
+          !await ApiSession.hasPermission('production.capture')) {
+        return '/';
+      }
+      if (state.matchedLocation == '/dispatch' &&
+          !await ApiSession.hasPermission('dispatch.confirm')) {
+        return '/';
+      }
       return null;
     },
     routes: [
